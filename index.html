@@ -91,6 +91,8 @@ h3{font-size:15px;margin:0 0 6px;font-weight:600}
 .cell.sel{outline:2px solid var(--accent);outline-offset:-2px;background:var(--sel)}
 .cell .hl{font-size:10px;color:var(--bad);line-height:1}
 .cell .bk{position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:50%;background:var(--warn)}
+.cell .om{position:absolute;bottom:3px;right:4px;font-size:11px;line-height:1}
+.omg{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:6px 8px;align-items:center;margin:6px 0}.omg input{min-width:0;width:100%}
 .badge{display:inline-block;align-self:flex-start;font-size:11px;font-weight:700;color:#fff;border-radius:5px;padding:0 5px;line-height:16px;font-family:var(--font-mono)}
 .t-formazione{--c:var(--t-formazione)} .t-ferie{--c:var(--t-ferie)} .t-feriep{--c:var(--t-feriep)} .t-visita{--c:var(--t-visita)} .t-lutto{--c:var(--t-lutto)} .t-recupero{--c:var(--t-recupero)} .t-fest{--c:var(--t-fest)} .t-permesso{--c:var(--t-permesso)} .t-congresso{--c:var(--t-congresso)}
 .t-l104{--c:var(--t-l104)} .t-nc{--c:var(--t-nc)} .t-malattia{--c:var(--t-malattia)} .t-guasto{--c:var(--t-guasto)}
@@ -175,7 +177,7 @@ textarea.manual{height:140px;font-family:var(--font-mono);font-size:12px}
   <header class="top">
     <div>
       <h1>Calendario agende</h1>
-      <div class="sub">Sospensioni dell'ambulatorio, motivazioni e spettanze in un solo posto · versione 59</div>
+      <div class="sub">Sospensioni dell'ambulatorio, motivazioni e spettanze in un solo posto · versione 60</div>
     </div>
     <div class="save" id="saveStatus" role="status"></div>
   </header>
@@ -580,6 +582,7 @@ function renderCal(){
       +'<span class="dn">'+d+'</span>'
       +(e?'<span class="badge t-'+e.type+'">'+TYPES[e.type].short+(e.h>0?' '+e.h+'h':'')+'</span>':(h?'<span class="hl">festivo</span>':''))
       +(e&&e.booked?'<span class="bk" title="Pazienti già prenotati"></span>':'')
+      +(state.omessi&&state.omessi[s]?'<span class="om" title="Omessa timbratura">\u23F1</span>':'')
       +'</button>';
   }
   const legend=visibleTypes().map(k=>'<span><span class="badge t-'+k+'">'+TYPES[k].short+'</span>'+esc(TYPES[k].label)+'</span>').join('');
@@ -628,6 +631,7 @@ function renderSel(){
     +'<div class="row"><button class="btn" data-act="savehrs"'+(withEntry.length?'':' disabled')+'>Salva ore</button></div>'
     +'<div class="hint">Giornata convenzionale: 6 ore e 20. Le ore del resto si calcolano da sole. L\'art. 37 non si somma nello stesso giorno ai permessi personali a ore.</div>'
     +'<div class="row"><button class="btn danger" data-act="remove"'+(withEntry.length?'':' disabled')+'>Rimuovi la sospensione dai giorni selezionati</button><button class="btn" data-act="clearsel">Annulla selezione</button></div>';
+  if(sel.length===1)html+=omSelHTML(sel[0]);
   if(g)html+='<h3 style="margin-top:14px">Esito per questa sospensione</h3>'+verdictsHTML(verdictFor(g));
   html+='</div>';
   return html;
@@ -1097,6 +1101,101 @@ function clearDays(){
   hcache={};save();render();
   toast(sel.length+(sel.length===1?' giorno liberato':' giorni liberati'));
 }
+
+/* ============ dichiarazione omessa timbratura ============ */
+const OMF=[['oa','ob','ordinario'],['sa','sb','straordinario'],['pa','pb','ALPI'],['aa','ab','Prestazioni aggiuntive in regime libero professionali']];
+function omSelHTML(day){
+  const d=(state.omessi&&state.omessi[day])||{},def=(state.settings.omOrd)||{};
+  const inp=k=>'<input type="text" data-om="'+k+'" placeholder="hh:mm" value="'+esc(d[k]!==undefined?d[k]:(def[k]||''))+'">';
+  return '<h3 style="margin-top:14px">Omessa timbratura</h3><div class="hint">Dichiarazione sostitutiva per giustificare un\'entrata o un\'uscita non timbrata.</div><div class="omcard">'
+    +'<div class="cols"><label class="f">Marcatura omessa<select data-om="dir"><option value="in"'+(d.dir!=='out'?' selected':'')+'>In entrata</option><option value="out"'+(d.dir==='out'?' selected':'')+'>In uscita</option></select></label>'
+    +'<label class="f">Ora effettiva di inizio / fine servizio<input type="text" data-om="ora" placeholder="hh:mm" value="'+esc(d.ora||'')+'"></label></div>'
+    +'<label class="f">Sede dello P.o. (destinatario)<input type="text" data-om="sede" value="'+esc(d.sede!==undefined?d.sede:(state.settings.omSede||''))+'"></label>'
+    +'<div class="omg">'+OMF.map(f=>'<span>'+(f[2].length>14?'Prest. aggiuntive':f[2][0].toUpperCase()+f[2].slice(1))+' dalle</span>'+inp(f[0])+'<span>alle</span>'+inp(f[1])).join('')+'</div>'
+    +'<div class="row"><button class="btn" data-act="omsave">Salva</button><button class="btn" data-act="ompdf">PDF / stampa</button><button class="btn" data-act="omword">Word</button>'
+    +(state.omessi&&state.omessi[day]?'<button class="btn danger" data-act="omdel">Rimuovi</button>':'')+'</div></div>';
+}
+function omRead(b){
+  const box=b.closest('.omcard'),o={};
+  box.querySelectorAll('[data-om]').forEach(el=>{o[el.dataset.om]=el.value.trim();});
+  return o;
+}
+function omAct(a,b){
+  const day=selDays()[0];if(!day)return;
+  state.omessi=state.omessi||{};
+  if(a==='omdel'){delete state.omessi[day];save();render();toast('Omessa timbratura rimossa');return;}
+  const o=omRead(b);state.omessi[day]=o;
+  state.settings.omOrd={oa:o.oa||'',ob:o.ob||''};state.settings.omSede=o.sede||'';
+  save();
+  if(a==='ompdf'){omPrint(day,o);}
+  else if(a==='omword'){omDocx(day,o).then(bl=>{if(!downloads){toast('Download non disponibile qui');return;}return bl.arrayBuffer().then(ab=>download('Omessa_timbratura_'+day+'.docx',new Uint8Array(ab),'Word'));}).catch(e=>toast('Errore Word: '+(e&&e.message||e)));}
+  else{render();toast('Omessa timbratura salvata');}
+}
+function omHTML(day,o){
+  const pr=personOf(),ck=on=>on?'☒':'☐',inn=o.dir!=='out';
+  const ul=(v,w)=>'<span class="ul" style="min-width:'+w+'mm">'+esc(v||'')+'</span>';
+  const bl=OMF.map(f=>'<li>'+f[2]+(f[2]==='ordinario'||f[2]==='straordinario'?' dalle ore ':' dalle ore ')+ul(o[f[0]],14)+' alle ore '+ul(o[f[1]],14)+'</li>').join('');
+  return '<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>Omessa timbratura</title><style>'
+  +'@page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;font:11.5pt/1.6 "Times New Roman",Times,serif;color:#000}'
+  +'.pg{width:210mm;height:296mm;padding:22mm 18mm 0 18mm;position:relative;overflow:hidden}.ul{display:inline-block;border-bottom:.3mm solid #000;text-align:center;min-height:1.2em;line-height:1.3;vertical-align:baseline;padding:0 1mm}'
+  +'ul{margin:1mm 0 1mm 8mm;padding:0;list-style:square}li{margin:1.5mm 0}h4{text-align:center;margin:3mm 0;font-size:11.5pt}'
+  +'</style></head><body><div class="pg">'
+  +'<div style="text-align:center;font-size:14pt;line-height:1.4">DICHIARAZIONE SOSTITUTIVA DELL\'ATTO DI NOTORIETA\'<br>(art.47 del P.P.R. 28.12.2000 n. 445 – T.U.)</div>'
+  +'<div style="margin:12mm 0 0 108mm;line-height:1.4">All\'Ufficio del personale<br>Sede dello P.o. '+esc(o.sede||'')+'</div>'
+  +'<div style="margin-top:12mm">Oggetto: Omessa timbratura</div>'
+  +'<div style="margin-top:8mm;line-height:2">'+(pr.gen==='M'?'Il sottoscritto':'La sottoscritta')+' '+ul(pr.nome,90)+' matr. '+ul(pr.matr,25)+'<br>con il profilo professionale di '+ul(pr.qual,100)+'<br>in servizio presso '+ul(pr.struttura,110)+'<br>con orario di lavoro:</div>'
+  +'<ul>'+bl+'</ul>'
+  +'<h4>DICHIARA</h4><div>che il giorno '+ul(itDate(day),34)+' ha omesso la marcatura in entrata ['+(inn?'X':'&nbsp;')+'] &nbsp;&nbsp;&nbsp; in uscita ['+(inn?'&nbsp;':'X')+']</div>'
+  +'<h4>DICHIARA,</h4><div style="font-size:10.5pt">consapevole della responsabilità penale prevista dall\'art. 76 del D.P.R. 445/2000, per le ipotesi di falsità in atti e dichiarazioni mendaci ivi indicate,</div>'
+  +'<div style="margin-top:8mm;line-height:1.9">['+(inn?'X':'&nbsp;')+'] di aver <u>iniziato</u><br><span style="margin-left:34mm">il servizio alle ore '+ul(o.ora,22)+'</span><br>['+(inn?'&nbsp;':'X')+'] di aver <u>terminato</u></div>'
+  +'<div style="margin:10mm 0 0 112mm">In fede<br><br>'+ul('',55)+'</div>'
+  +'<div style="margin-top:6mm">Data '+ul('',34)+'</div>'
+  +'<div style="margin:2mm 0 0 98mm;text-align:center;line-height:1.5"><b>IL DIRIGENTE RESPONSABILE</b><br>dell\'U.o. di appartenenza<br><br>'+ul('',62)+'</div>'
+  +'</div></body></html>';
+}
+function omPrint(day,o){
+  const html=omHTML(day,o),f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';f.srcdoc=html;
+  f.onload=()=>{try{f.contentWindow.focus();f.contentWindow.print();}catch(e){download('omessa-timbratura-'+day+'.html',html,'File da stampare');}setTimeout(()=>f.remove(),60000);};
+  document.body.appendChild(f);
+}
+async function omDocx(day,o){
+  const pr=personOf(),inn=o.dir!=='out',X=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const NB=' ';
+  const run=(t,opt)=>{opt=opt||{};return '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>'+(opt.b?'<w:b/>':'')+(opt.u?'<w:u w:val="single"/>':'')+'<w:sz w:val="'+(opt.sz||23)+'"/><w:szCs w:val="'+(opt.sz||23)+'"/></w:rPr><w:t xml:space="preserve">'+X(t)+'</w:t></w:r>';};
+  const fld=(v,n)=>{v=v||'';if(!v)return run('_'.repeat(n));const pad=Math.max(2,n-v.length),l=Math.floor(pad/2);return run(NB.repeat(l)+v+NB.repeat(pad-l),{u:1});};
+  const par=(runs,o)=>{o=o||{};return '<w:p><w:pPr><w:spacing w:before="'+(o.before||0)+'" w:after="'+(o.after||60)+'" w:line="'+(o.line||300)+'" w:lineRule="auto"/>'+(o.ind?'<w:ind w:left="'+o.ind+'"/>':'')+(o.jc?'<w:jc w:val="'+o.jc+'"/>':'')+'</w:pPr>'+runs+'</w:p>';};
+  let b='';
+  b+=par(run('DICHIARAZIONE SOSTITUTIVA DELL\'ATTO DI NOTORIETA\'',{sz:28}),{jc:'center',after:0});
+  b+=par(run('(art.47 del P.P.R. 28.12.2000 n. 445 – T.U.)',{sz:28}),{jc:'center',after:400});
+  b+=par(run('All\'Ufficio del personale'),{ind:6100,after:0});
+  b+=par(run('Sede dello P.o. '+(o.sede||'')),{ind:6100,after:500});
+  b+=par(run('Oggetto: Omessa timbratura'),{after:300});
+  b+=par(run((pr.gen==='M'?'Il sottoscritto ':'La sottoscritta ')+NB)+fld(pr.nome,46)+run(' matr. ')+fld(pr.matr,12),{line:420});
+  b+=par(run('con il profilo professionale di ')+fld(pr.qual,40),{line:420});
+  b+=par(run('in servizio presso ')+fld(pr.struttura,48),{line:420});
+  b+=par(run('con orario di lavoro:'),{after:100});
+  OMF.forEach(f=>{b+=par(run('▪  '+f[2]+' dalle ore ')+fld(o[f[0]],8)+run(' alle ore ')+fld(o[f[1]],8),{ind:500,line:360,after:40});});
+  b+=par(run('DICHIARA',{b:1}),{jc:'center',before:200});
+  b+=par(run('che il giorno ')+fld(itDate(day),16)+run(' ha omesso la marcatura in entrata ['+(inn?'X':NB)+']      in uscita ['+(inn?NB:'X')+']'));
+  b+=par(run('DICHIARA,',{b:1}),{jc:'center',before:100});
+  b+=par(run('consapevole della responsabilità penale prevista dall\'art. 76 del D.P.R. 445/2000, per le ipotesi di falsità in atti e dichiarazioni mendaci ivi indicate,',{sz:21}),{after:300});
+  b+=par(run('['+(inn?'X':NB)+'] di aver ')+run('iniziato',{u:1}),{after:0});
+  b+=par(run('il servizio alle ore ')+fld(o.ora,10),{ind:3400});
+  b+=par(run('['+(inn?NB:'X')+'] di aver ')+run('terminato',{u:1}),{after:500});
+  b+=par(run('In fede'),{ind:6300,after:200});
+  b+=par(fld('',32),{ind:5600,after:300});
+  b+=par(run('Data ')+fld('',20),{after:200});
+  b+=par(run('IL DIRIGENTE RESPONSABILE',{b:1}),{ind:5000,after:0,jc:'left'});
+  b+=par(run('dell\'U.o. di appartenenza'),{ind:5400,after:300});
+  b+=par(fld('',36),{ind:5000});
+  const W='xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const doc='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document '+W+'><w:body>'+b+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>';
+  const enc=new TextEncoder();
+  return zipStore([
+    {name:'[Content_Types].xml',data:enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')},
+    {name:'_rels/.rels',data:enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')},
+    {name:'word/document.xml',data:enc.encode(doc)}]);
+}
 function download(name,data,label){
   if(!downloads)return;
   downloads.save({filename:name,data}).then(()=>toast(label+' salvato')).catch(err=>{if(!err||err.code!=='declined')toast('Download non riuscito');});
@@ -1167,6 +1266,7 @@ function clickHandler(ev){
     render();
   }
   else if(a==='savehrs'){saveHrs(true);}
+  else if(a==='omsave'||a==='ompdf'||a==='omword'||a==='omdel'){omAct(a,b);}
   else if(a==='mclose'){view.modal=false;render();}
   else if(a==='mpick'){view.mpick=!view.mpick;render();}
   else if(a==='brushtoggle'){view.brush=!view.brush;if(!view.brush)view.brushType=null;view.anchor=null;view.end=null;render();}
