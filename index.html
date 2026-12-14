@@ -177,7 +177,7 @@ textarea.manual{height:140px;font-family:var(--font-mono);font-size:12px}
   <header class="top">
     <div>
       <h1>Calendario agende</h1>
-      <div class="sub">Sospensioni dell'ambulatorio, motivazioni e spettanze in un solo posto · versione 60</div>
+      <div class="sub">Sospensioni dell'ambulatorio, motivazioni e spettanze in un solo posto · versione 62</div>
     </div>
     <div class="save" id="saveStatus" role="status"></div>
   </header>
@@ -1165,7 +1165,7 @@ function omActOld(a,b){
   else if(a==='omword'){omDocx(day,o).then(bl=>{if(!downloads){toast('Download non disponibile qui');return;}return bl.arrayBuffer().then(ab=>download('Omessa_timbratura_'+day+'.docx',new Uint8Array(ab),'Word'));}).catch(e=>toast('Errore Word: '+(e&&e.message||e)));}
   else{render();toast('Omessa timbratura salvata');}
 }
-function omHTML(day,o){
+function omHTMLOld(day,o){
   const pr=personOf(),ck=on=>on?'☒':'☐',inn=o.dir!=='out';
   const ul=(v,w)=>'<span class="ul" style="min-width:'+w+'mm">'+esc(v||'')+'</span>';
   const bl=OMF.map(f=>'<li>'+f[2]+(f[2]==='ordinario'||f[2]==='straordinario'?' dalle ore ':' dalle ore ')+ul(o[f[0]],14)+' alle ore '+ul(o[f[1]],14)+'</li>').join('');
@@ -1187,12 +1187,73 @@ function omHTML(day,o){
   +'<div style="margin:2mm 0 0 98mm;text-align:center;line-height:1.5"><b>IL DIRIGENTE RESPONSABILE</b><br>dell\'U.o. di appartenenza<br><br>'+ul('',62)+'</div>'
   +'</div></body></html>';
 }
+function omSpec(day,o){
+  const pr=personOf(),inn=o.dir!=='out',T=(t,b,u)=>({t:t,b:b,u:u}),F=(v,w)=>({f:v||'',w:w});
+  const bl=(i,f,last)=>({y:[340,360,381,399][i],x:97,p:[T('▪  '+f[2]+' dalle ore '),F(o[f[0]],38),T(' alle ore '),F(o[f[1]],38),T(last?'':',')]});
+  return [
+    {y:98,c:1,sz:14,L:20,p:[T('DICHIARAZIONE SOSTITUTIVA DELL\'ATTO DI NOTORIETA\'')]},
+    {y:116,c:1,sz:14,L:20,p:[T('(art.47 del P.P.R. 28.12.2000 n. 445 – T.U.)')]},
+    {y:159,x:384,p:[T('All\'Ufficio del personale')]},
+    {y:173,x:384,p:[T('Sede dello P.o. '+(o.sede||''))]},
+    {y:218,x:79,p:[T('Oggetto: Omessa timbratura')]},
+    {y:258,x:79,p:[T((pr.gen==='M'?'Il sottoscritto ':'La sottoscritta ')),F(pr.nome,200),T(' matr. '),F(pr.matr,56)]},
+    {y:279,x:79,p:[T('con il profilo professionale di '),F(pr.qual,284)]},
+    {y:301,x:79,p:[T('in servizio presso '),F(pr.struttura,330)]},
+    {y:319,x:79,p:[T('con orario di lavoro:')]},
+    bl(0,OMF[0]),bl(1,OMF[1]),bl(2,OMF[2]),bl(3,OMF[3],1),
+    {y:418,x:289,p:[T('DICHIARA',1)]},
+    {y:440,x:79,p:[T('che il giorno '),F(itDate(day),80),T(' ha omesso la marcatura in entrata ['+(inn?'X':' ')+']     in uscita ['+(inn?' ':'X')+']')]},
+    {y:460,x:288,p:[T('DICHIARA,',1)]},
+    {y:480,x:79,sz:10.5,p:[T('consapevole della responsabilità penale prevista dall\'art. 76 del D.P.R. 445/2000, per le ipotesi di')]},
+    {y:503,x:79,sz:10.5,p:[T('falsità in atti e dichiarazioni mendaci ivi indicate,')]},
+    {y:539,x:79,p:[T('['+(inn?'X':' ')+'] di aver '),T('iniziato',0,1)]},
+    {y:551,x:188,p:[T('il servizio alle ore '),F(o.ora,70)]},
+    {y:566,x:79,p:[T('['+(inn?' ':'X')+'] di aver '),T('terminato',0,1)]},
+    {y:586,x:443,p:[T('In fede')]},
+    {y:606,x:399,p:[F('',120)]},
+    {y:634,x:79,p:[T('Data '),F('',80)]},
+    {y:654,x:368,p:[T('IL DIRIGENTE RESPONSABILE',1)]},
+    {y:670,x:396,p:[T('dell\'U.o. di appartenenza')]},
+    {y:689,x:391,p:[F('',144)]}
+  ];
+}
+function omHTML(day,o){
+  const e=t=>esc(t).replace(/ /g,'&nbsp;');
+  const part=p=>p.f!==undefined?'<span style="display:inline-block;min-width:'+p.w+'pt;text-align:center;border-bottom:.3mm solid #000;line-height:1.1;vertical-align:baseline">'+(p.f?e(p.f):'&nbsp;')+'</span>':(p.b?'<b>':'')+(p.u?'<u>':'')+e(p.t)+(p.u?'</u>':'')+(p.b?'</b>':'');
+  const rows=omSpec(day,o).map(r=>{const L=r.L||15;return '<div style="position:absolute;top:'+(r.y-L/2)+'pt;'+(r.c?'left:79pt;width:479pt;text-align:center;':'left:'+r.x+'pt;')+'line-height:'+L+'pt;font-size:'+(r.sz||11.5)+'pt;white-space:nowrap">'+r.p.map(part).join('')+'</div>';}).join('');
+  return '<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>Omessa timbratura</title><style>@page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;font-family:"Times New Roman",Times,serif;color:#000}.pg{width:210mm;height:296mm;position:relative;overflow:hidden}</style></head><body><div class="pg">'+rows+'</div></body></html>';
+}
+async function omDocx(day,o){
+  const X=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const run=(t,b,u,sz)=>'<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>'+(b?'<w:b/>':'')+(u?'<w:u w:val="single"/>':'')+'<w:sz w:val="'+Math.round(sz*2)+'"/><w:szCs w:val="'+Math.round(sz*2)+'"/></w:rPr><w:t xml:space="preserve">'+X(t)+'</w:t></w:r>';
+  const spec=omSpec(day,o),M=28.35;let cursor=0,body='';
+  spec.forEach((r,i)=>{
+    const L=r.L||15,sz=r.sz||11.5,top=r.y-M-L/2;
+    const before=i===0?0:Math.max(0,Math.round((top-cursor)*20));cursor=top+L;
+    const runs=r.p.map(p=>{
+      if(p.f!==undefined){
+        if(!p.f)return run('_'.repeat(Math.max(2,Math.round(p.w/(sz/2)))),0,0,sz);
+        const pad=Math.max(2,Math.round((p.w-p.f.length*sz*0.47)/(sz*0.25))),l=Math.floor(pad/2);
+        return run(' '.repeat(l)+p.f+' '.repeat(pad-l),0,1,sz);
+      }
+      return run(p.t,p.b,p.u,sz);
+    }).join('');
+    body+='<w:p><w:pPr><w:spacing w:before="'+before+'" w:after="0" w:line="'+Math.round(L*20)+'" w:lineRule="exact"/>'+(r.c?'<w:jc w:val="center"/>':'<w:ind w:left="'+Math.round((r.x-79)*20)+'"/>')+'</w:pPr>'+runs+'</w:p>';
+  });
+  const top0=Math.round((spec[0].y-(spec[0].L||15)/2-3)*20);
+  const doc='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+body+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="'+top0+'" w:right="740" w:bottom="200" w:left="1580" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>';
+  const enc=new TextEncoder();
+  return zipStore([
+    {name:'[Content_Types].xml',data:enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')},
+    {name:'_rels/.rels',data:enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')},
+    {name:'word/document.xml',data:enc.encode(doc)}]);
+}
 function omPrint(day,o){
   const html=omHTML(day,o),f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';f.srcdoc=html;
   f.onload=()=>{try{f.contentWindow.focus();f.contentWindow.print();}catch(e){download('omessa-timbratura-'+day+'.html',html,'File da stampare');}setTimeout(()=>f.remove(),60000);};
   document.body.appendChild(f);
 }
-async function omDocx(day,o){
+async function omDocxOld(day,o){
   const pr=personOf(),inn=o.dir!=='out',X=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   const NB=' ';
   const run=(t,opt)=>{opt=opt||{};return '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>'+(opt.b?'<w:b/>':'')+(opt.u?'<w:u w:val="single"/>':'')+'<w:sz w:val="'+(opt.sz||23)+'"/><w:szCs w:val="'+(opt.sz||23)+'"/></w:rPr><w:t xml:space="preserve">'+X(t)+'</w:t></w:r>';};
