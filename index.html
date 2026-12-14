@@ -631,7 +631,6 @@ function renderSel(){
     +'<div class="row"><button class="btn" data-act="savehrs"'+(withEntry.length?'':' disabled')+'>Salva ore</button></div>'
     +'<div class="hint">Giornata convenzionale: 6 ore e 20. Le ore del resto si calcolano da sole. L\'art. 37 non si somma nello stesso giorno ai permessi personali a ore.</div>'
     +'<div class="row"><button class="btn danger" data-act="remove"'+(withEntry.length?'':' disabled')+'>Rimuovi la sospensione dai giorni selezionati</button><button class="btn" data-act="clearsel">Annulla selezione</button></div>';
-  if(sel.length===1)html+=omSelHTML(sel[0]);
   if(g)html+='<h3 style="margin-top:14px">Esito per questa sospensione</h3>'+verdictsHTML(verdictFor(g));
   html+='</div>';
   return html;
@@ -914,7 +913,42 @@ function renderPersona(){
   return '<div class="card"><h3>Dati per le richieste</h3><div class="hint">Compaiono nell\'intestazione del modulo. Restano salvati nei tuoi dati, non nel codice pubblico.</div><div class="cols">'
    +[['nome','Cognome e nome'],['matr','Matricola'],['struttura','In servizio presso'],['qual','In qualità di'],['dirig','Al Dirigente responsabile di']].map(x=>'<label class="f">'+x[1]+'<input type="text" data-person="'+x[0]+'" value="'+esc(p[x[0]]||'')+'"></label>').join('')+gsel+'</div></div>';
 }
-function renderRichieste(){
+function omFormHTML(){
+  const d=view.om||{},def=state.settings.omOrd||{};
+  const val=k=>esc(d[k]!==undefined?d[k]:(k==='sede'?(state.settings.omSede||''):(def[k]||'')));
+  const inp=k=>'<input type="text" data-om="'+k+'" placeholder="hh:mm" value="'+val(k)+'">';
+  return '<div class="card"><h3>Omessa timbratura (dichiarazione sostitutiva)</h3><div class="hint">Per giustificare un\'entrata o un\'uscita non timbrata. Scegli il giorno, compila e genera il PDF o il Word.</div><div class="omcard">'
+    +'<div class="cols"><label class="f">Giorno<input type="date" id="om-day" value="'+esc(d.day||'')+'"></label>'
+    +'<label class="f">Marcatura omessa<select data-om="dir"><option value="in"'+(d.dir!=='out'?' selected':'')+'>In entrata</option><option value="out"'+(d.dir==='out'?' selected':'')+'>In uscita</option></select></label></div>'
+    +'<div class="cols"><label class="f">Ora effettiva di inizio / fine servizio<input type="text" data-om="ora" placeholder="hh:mm" value="'+esc(d.ora||'')+'"></label>'
+    +'<label class="f">Sede dello P.o. (destinatario)<input type="text" data-om="sede" value="'+val('sede')+'"></label></div>'
+    +'<div class="omg">'+OMF.map(f=>'<span>'+(f[2].length>14?'Prest. aggiuntive':f[2][0].toUpperCase()+f[2].slice(1))+' dalle</span>'+inp(f[0])+'<span>alle</span>'+inp(f[1])).join('')+'</div>'
+    +'<div class="row"><button class="btn primary" data-act="omsave">Salva</button><button class="btn" data-act="ompdf">Stampa / PDF</button><button class="btn" data-act="omword">Scarica Word</button></div></div></div>'
+    +omListHTML();
+}
+function omListHTML(){
+  const L=Object.keys(state.omessi||{}).sort().reverse();
+  return '<div class="card"><h3>Dichiarazioni salvate</h3>'+(L.length?L.map(day=>{const o=state.omessi[day];
+    return '<div class="counter"><div><b>'+itDate(day)+'</b><div class="hint">'+(o.dir==='out'?'Uscita':'Entrata')+' omessa'+(o.ora?' \u00b7 ore '+esc(o.ora):'')+'</div></div>'
+      +'<div class="row" style="grid-column:1/-1"><button class="btn small" data-act="omledit" data-day="'+day+'">Modifica</button><button class="btn small primary" data-act="omlword" data-day="'+day+'">Word</button><button class="btn small" data-act="omlpdf" data-day="'+day+'">PDF</button><button class="btn small danger" data-act="omldel" data-day="'+day+'">Elimina</button></div></div>';}).join(''):'<div class="hint">Nessuna dichiarazione salvata.</div>')+'</div>';
+}
+function omAct(a,b){
+  state.omessi=state.omessi||{};
+  if(a==='omldel'){delete state.omessi[b.dataset.day];save();render();toast('Dichiarazione rimossa');return;}
+  if(a==='omledit'){view.om=Object.assign({day:b.dataset.day},state.omessi[b.dataset.day]);render();window.scrollTo(0,0);return;}
+  let day,o;
+  if(a==='omlpdf'||a==='omlword'){day=b.dataset.day;o=state.omessi[day];if(!o)return;}
+  else{
+    day=(document.getElementById('om-day')||{}).value;if(!day){toast('Scegli il giorno');return;}
+    o=omRead(b);state.omessi[day]=o;state.settings.omOrd={oa:o.oa||'',ob:o.ob||''};state.settings.omSede=o.sede||'';
+    view.om=Object.assign({day:day},o);save();
+  }
+  if(a==='ompdf'||a==='omlpdf')omPrint(day,o);
+  else if(a==='omword'||a==='omlword'){omDocx(day,o).then(bl=>{if(!downloads){toast('Download non disponibile qui');return;}return bl.arrayBuffer().then(ab=>download('Omessa_timbratura_'+day+'.docx',new Uint8Array(ab),'Word'));}).catch(e=>toast('Errore Word: '+(e&&e.message||e)));}
+  else{render();toast('Dichiarazione salvata');}
+}
+function renderRichieste(){return omFormHTML();}
+function renderRichiesteOld(){
   const L=(state.richieste=state.richieste||[]).slice().sort((x,y)=>x.from<y.from?-1:1);
   const f=view.rq||{};
   const n=rqDays(f.from,f.to).length;
@@ -1120,7 +1154,7 @@ function omRead(b){
   box.querySelectorAll('[data-om]').forEach(el=>{o[el.dataset.om]=el.value.trim();});
   return o;
 }
-function omAct(a,b){
+function omActOld(a,b){
   const day=selDays()[0];if(!day)return;
   state.omessi=state.omessi||{};
   if(a==='omdel'){delete state.omessi[day];save();render();toast('Omessa timbratura rimossa');return;}
@@ -1266,7 +1300,7 @@ function clickHandler(ev){
     render();
   }
   else if(a==='savehrs'){saveHrs(true);}
-  else if(a==='omsave'||a==='ompdf'||a==='omword'||a==='omdel'){omAct(a,b);}
+  else if(/^om(save|pdf|word|lpdf|lword|ledit|ldel)$/.test(a)){omAct(a,b);}
   else if(a==='mclose'){view.modal=false;render();}
   else if(a==='mpick'){view.mpick=!view.mpick;render();}
   else if(a==='brushtoggle'){view.brush=!view.brush;if(!view.brush)view.brushType=null;view.anchor=null;view.end=null;render();}
